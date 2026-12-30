@@ -462,7 +462,6 @@ body.strong-borders .cell.edge-right::before { border-right-width: 2.5px; }
 }
 
 .cell.is-manual-x .x-mark { filter: drop-shadow(0 2px 0 rgba(75, 47, 29, 0.24)); }
-.cell.is-auto-x .x-mark { width: 50%; height: 50%; opacity: 0.74; filter: drop-shadow(0 1px 0 rgba(75, 47, 29, 0.16)); }
 
 .danger-ring {
   position: absolute;
@@ -679,23 +678,6 @@ body.strong-borders .cell.edge-right::before { border-right-width: 2.5px; }
 .tool-btn:disabled {
   opacity: 0.48;
   cursor: not-allowed;
-}
-
-/* 자동 X 켜짐: 부드러운 잎사귀 수채화 카드 + 작은 초록 도트 */
-.tool-btn.is-on {
-  background: linear-gradient(180deg, var(--sage-top) 0%, var(--sage-bot) 100%);
-  color: #25511f;
-}
-
-.tool-btn.is-on::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #3d9e48;
-  border: 1.5px solid var(--ink);
-  margin-left: 1px;
-  flex-shrink: 0;
 }
 
 /* 새 판: 구운 살구 카라멜 나무 명찰 */
