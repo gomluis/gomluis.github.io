@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>고양이를 찾아라</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 클리어 축하 색종이 캔버스 -->
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <main class="app">
+    <!-- 상단 바 -->
+    <header class="header">
+      <div class="top-row">
+        <div class="top-tools">
+          <span class="timer-box" id="timer-display" aria-label="경과 시간">00:00</span>
+          <button type="button" class="round-btn" id="btn-sound" title="효과음 켜기/끄기" aria-label="효과음 켜기/끄기">
+            <svg id="sound-svg" viewBox="0 0 24 24" aria-hidden="true"></svg>
+          </button>
+          <button type="button" class="round-btn" id="btn-border" title="영역 경계 강조" aria-label="영역 경계 강조">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="3" />
+              <line x1="12" y1="4" x2="12" y2="20" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <h1 class="main-title" aria-label="고양이를 찾아라">
+        <span class="title-stroke">고양이를 찾아라</span>
+      </h1>
+    </header>
+
+    <!-- 규칙 띠 (종이 라벨 스타일) -->
+    <section class="rules-strip" aria-label="게임 규칙">
+      <div class="rule-chip">
+        <span class="rule-num">1</span>
+        <span class="rule-text">색깔마다 1마리</span>
+      </div>
+      <div class="rule-chip">
+        <span class="rule-num">2</span>
+        <span class="rule-text">가로·세로 1마리</span>
+      </div>
+      <div class="rule-chip">
+        <span class="rule-num">3</span>
+        <span class="rule-text">주변 8칸 금지</span>
+      </div>
+    </section>
+
+    <!-- 진행 상태 -->
+    <section class="status-row" aria-label="진행 상태">
+      <div class="counter-badge" title="배치한 고양이 수">
+        <img src="assets/cat.png" alt="" class="counter-cat" aria-hidden="true" />
+        <span class="count-current" id="cat-current">0</span>
+        <span class="count-sep">/</span>
+        <span class="count-total" id="cat-total">8</span>
+      </div>
+      <div class="stage-label" id="stage-badge">8×8 · #1</div>
+    </section>
+
+    <!-- 알림 슬롯 (고정 높이로 보드 흔들림 방지) -->
+    <div class="toast-slot" aria-live="polite">
+      <div class="toast" id="toast-message"></div>
+    </div>
+
+    <!-- 퍼즐 보드 -->
+    <section class="board-shell">
+      <div class="board-tray" id="board-wrapper">
+        <div class="board" id="board" role="grid" aria-label="고양이 퍼즐 보드"></div>
+        <!-- 빨간 색연필 점선 3×3 강조 -->
+        <div class="danger-ring" id="danger-ring" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- 입력 방식 스위치 (손그림 스티커 칩 3개) -->
+    <section class="mode-section" aria-label="클릭 입력 방식">
+      <div class="mode-tray" role="tablist">
+        <button type="button" class="mode-btn m-rot-1 active" data-mode="cycle" role="tab" aria-selected="true" title="빈칸 → X → 고양이">
+          <span class="duo-ico" aria-hidden="true">
+            <img src="assets/ico_x.png" alt="" class="duo-back" />
+            <img src="assets/cat.png" alt="" class="duo-front" />
+          </span>
+          <span>탭 전환</span>
+        </button>
+        <button type="button" class="mode-btn m-rot-2" data-mode="x" role="tab" aria-selected="false" title="클릭 시 X 표시/해제">
+          <img src="assets/ico_x.png" alt="" class="sticker-ico" aria-hidden="true" />
+          <span>X 표시</span>
+        </button>
+        <button type="button" class="mode-btn m-rot-3" data-mode="cat" role="tab" aria-selected="false" title="클릭 시 바로 고양이 배치">
+          <img src="assets/cat.png" alt="" class="sticker-ico cat-ico" aria-hidden="true" />
+          <span>냥이 놓기</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 도구 버튼 4개 (수제 종이·나무 스티커 버튼) -->
+    <section class="actions-row" aria-label="게임 도구">
+      <button type="button" class="tool-btn t-rot-1" id="btn-undo" title="되돌리기 (Ctrl+Z)">
+        <img src="assets/ico_undo.png" alt="" class="sticker-ico" aria-hidden="true" />
+        <span>되돌리기</span>
+      </button>
+      <button type="button" class="tool-btn t-rot-2 is-on" id="btn-autox" title="고양이 배치 시 가로·세로·색·주변 8칸 자동 X">
+        <img src="assets/ico_x.png" alt="" class="sticker-ico" aria-hidden="true" />
+        <span>자동 X</span>
+      </button>
+      <button type="button" class="tool-btn t-rot-3" id="btn-restart" title="현재 판 처음부터">
+        <img src="assets/ico_restart.png" alt="" class="sticker-ico" aria-hidden="true" />
+        <span>다시</span>
+      </button>
+      <button type="button" class="tool-btn t-rot-4 btn-accent" id="btn-new" title="새 퍼즐 만들기">
+        <img src="assets/ico_dice.png" alt="" class="sticker-ico dice-ico" aria-hidden="true" />
+        <span>새 판</span>
+      </button>
+    </section>
+
+    <!-- 판 크기 선택 -->
+    <section class="size-row" aria-label="판 크기 선택">
+      <button type="button" class="size-btn" data-size="5">5×5</button>
+      <button type="button" class="size-btn" data-size="6">6×6</button>
+      <button type="button" class="size-btn" data-size="7">7×7</button>
+      <button type="button" class="size-btn active" data-size="8">8×8</button>
+      <button type="button" class="size-btn" data-size="9">9×9</button>
+    </section>
+
+    <!-- 하단 안내 및 기록 -->
+    <footer class="footer-line">
+      <span>우클릭·드래그로 X 칠하기</span>
+      <span class="sep">·</span>
+      <span id="stat-solved">클리어 0</span>
+      <span class="sep">·</span>
+      <span id="stat-best">최고 --:--</span>
+    </footer>
+  </main>
+
+  <!-- 클리어 카드 모달 -->
+  <div class="modal-backdrop hidden" id="result-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="tape-strip" aria-hidden="true"></div>
+      <div class="modal-art">
+        <img src="assets/cat_win.png" alt="기뻐하는 고양이" />
+      </div>
+      <h2 class="modal-title" id="modal-title">찾았다!</h2>
+      <p class="modal-sub" id="modal-sub">스스로 끝까지 해냈어요!</p>
+      <div class="modal-stars" id="modal-stars"></div>
+      <div class="modal-stats">
+        <div class="m-stat">
+          <span class="m-label">걸린 시간</span>
+          <strong id="modal-time">00:00</strong>
+        </div>
+        <div class="m-stat">
+          <span class="m-label">판 크기</span>
+          <strong id="modal-size">8×8</strong>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn secondary" id="modal-retry">다시 하기</button>
+        <button type="button" class="modal-btn primary" id="modal-next">다음 판</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="puzzle.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
