@@ -119,7 +119,6 @@
     dangerRing: document.getElementById("danger-ring"),
     modeBtns: document.querySelectorAll(".mode-btn"),
     btnUndo: document.getElementById("btn-undo"),
-    btnAutoX: document.getElementById("btn-autox"),
     btnRestart: document.getElementById("btn-restart"),
     btnNew: document.getElementById("btn-new"),
     sizeBtns: document.querySelectorAll(".size-btn"),
@@ -142,9 +141,7 @@
     stageNum: 1,
     puzzle: null,
     userGrid: [],       // 0=빈칸, 1=수동X, 3=고양이
-    autoX: [],          // boolean[][]
     mode: "cycle",      // "cycle" | "x" | "cat"
-    autoXEnabled: true,
     strongBorders: false,
     soundEnabled: true,
     history: [],
@@ -193,7 +190,6 @@
         JSON.stringify({
           stats: state.stats,
           prefs: {
-            autoXEnabled: state.autoXEnabled,
             strongBorders: state.strongBorders,
             soundEnabled: state.soundEnabled,
             mode: state.mode,
@@ -217,7 +213,6 @@
         state.stats.bestTimes = data.stats.bestTimes || {};
       }
       if (data.prefs) {
-        if (typeof data.prefs.autoXEnabled === "boolean") state.autoXEnabled = data.prefs.autoXEnabled;
         if (typeof data.prefs.strongBorders === "boolean") state.strongBorders = data.prefs.strongBorders;
         if (typeof data.prefs.soundEnabled === "boolean") state.soundEnabled = data.prefs.soundEnabled;
         if (["cycle", "x", "cat"].includes(data.prefs.mode)) state.mode = data.prefs.mode;
@@ -236,46 +231,6 @@
     }, durationMs || 2000);
   }
 
-  // 놓인 고양이 기준 자동 X 계산
-  function recomputeAutoX() {
-    const n = state.size;
-    const auto = Array.from({ length: n }, () => new Array(n).fill(false));
-    if (!state.autoXEnabled || !state.puzzle) {
-      state.autoX = auto;
-      return;
-    }
-    const regions = state.puzzle.regions;
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (state.userGrid[r][c] !== 3) continue;
-        const reg = regions[r][c];
-        for (let k = 0; k < n; k++) {
-          if (k !== c) auto[r][k] = true;
-          if (k !== r) auto[k][c] = true;
-        }
-        for (let rr = 0; rr < n; rr++) {
-          for (let cc = 0; cc < n; cc++) {
-            if ((rr !== r || cc !== c) && regions[rr][cc] === reg) auto[rr][cc] = true;
-          }
-        }
-        for (let dr = -1; dr <= 1; dr++) {
-          for (let dc = -1; dc <= 1; dc++) {
-            if (dr === 0 && dc === 0) continue;
-            const nr = r + dr;
-            const nc = c + dc;
-            if (nr >= 0 && nr < n && nc >= 0 && nc < n) auto[nr][nc] = true;
-          }
-        }
-      }
-    }
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (state.userGrid[r][c] === 3) auto[r][c] = false;
-      }
-    }
-    state.autoX = auto;
-  }
-
   function pushHistory() {
     state.history.push({ userGrid: state.userGrid.map((row) => row.slice()) });
     if (state.history.length > 100) state.history.shift();
@@ -285,12 +240,11 @@
   function undo() {
     if (state.status !== "playing") return;
     if (state.history.length === 0) {
-      showToast("되돌릴 칸이 없어요", 1200);
+      showToast("되돌릴 X 표시가 없어요", 1200);
       return;
     }
     const prev = state.history.pop();
     state.userGrid = prev.userGrid;
-    recomputeAutoX();
     renderBoardState();
     updateHud();
     updateUndoBtn();
@@ -373,7 +327,7 @@
     }
 
     state.puzzle = puzzle;
-    resetBoardState();
+    resetBoardState(false);
     buildBoardDom();
     renderBoardState();
     updateHud();
@@ -382,12 +336,11 @@
     saveSettingsAndStats();
   }
 
-  function resetBoardState() {
+  function resetBoardState(keepTimer) {
     const n = state.size;
     state.userGrid = Array.from({ length: n }, () => new Array(n).fill(0));
-    state.autoX = Array.from({ length: n }, () => new Array(n).fill(false));
     state.history = [];
-    state.elapsedSec = 0;
+    if (!keepTimer) state.elapsedSec = 0;
     state.status = "playing";
     hideDangerRing();
     updateUndoBtn();
@@ -429,21 +382,18 @@
         const cell = el.board.children[r * n + c];
         if (!cell) continue;
         const val = state.userGrid[r][c];
-        const isAutoX = state.autoX[r][c];
 
         let wantType = "empty";
         if (val === 3) wantType = "cat";
         else if (val === 1) wantType = "manual_x";
-        else if (isAutoX) wantType = "auto_x";
 
         cell.classList.toggle("has-cat", wantType === "cat");
         cell.classList.toggle("is-manual-x", wantType === "manual_x");
-        cell.classList.toggle("is-auto-x", wantType === "auto_x");
 
         if (cell.dataset.visual !== wantType) {
           cell.dataset.visual = wantType;
           if (wantType === "cat") cell.innerHTML = catImgHtml();
-          else if (wantType === "manual_x" || wantType === "auto_x") cell.innerHTML = xSvg();
+          else if (wantType === "manual_x") cell.innerHTML = xSvg();
           else cell.innerHTML = "";
         }
       }
@@ -484,8 +434,6 @@
     document.body.classList.toggle("strong-borders", state.strongBorders);
     el.btnBorder.classList.toggle("active", state.strongBorders);
 
-    el.btnAutoX.classList.toggle("is-on", state.autoXEnabled);
-
     el.modeBtns.forEach((btn) => {
       const active = btn.dataset.mode === state.mode;
       btn.classList.toggle("active", active);
@@ -497,23 +445,19 @@
     });
   }
 
-  // 고양이 배치 / 제거 (오답·생선 판정 없이 자유 배치)
+  // 고양이 배치 (한 번 놓으면 취소 불가, 자동 X 없음, 다시 하려면 '다시' 버튼 사용)
   function attemptPlaceCat(r, c) {
     if (state.status !== "playing") return;
     if (state.userGrid[r][c] === 3) {
-      pushHistory();
-      state.userGrid[r][c] = 0;
-      recomputeAutoX();
-      renderBoardState();
-      updateHud();
-      hideDangerRing();
-      Sound.playX(false);
+      showDangerRing(r, c, 1200);
+      showToast("놓은 고양이는 뺄 수 없어요", 1300);
       return;
     }
 
-    pushHistory();
     state.userGrid[r][c] = 3;
-    recomputeAutoX();
+    // 고양이를 확정 배치하면 이전 Undo 기록을 비워 되돌리기로도 빼지 못하게 함
+    state.history = [];
+    updateUndoBtn();
     renderBoardState();
     updateHud(true);
     Sound.playCat();
@@ -524,10 +468,6 @@
   function toggleX(r, c, forceAction) {
     if (state.status !== "playing") return;
     if (state.userGrid[r][c] === 3) return;
-    if (state.autoX[r][c] && state.userGrid[r][c] === 0) {
-      if (!forceAction) showToast("놓인 고양이 때문에 막힌 칸이에요", 1200);
-      return;
-    }
 
     const isCurrentlyX = state.userGrid[r][c] === 1;
     let shouldAdd = !isCurrentlyX;
@@ -561,10 +501,6 @@
     } else if (state.mode === "cat") {
       attemptPlaceCat(r, c);
     } else {
-      if (state.autoX[r][c] && val === 0) {
-        showToast("놓인 고양이 때문에 막힌 칸이에요", 1200);
-        return;
-      }
       if (val === 0) toggleX(r, c);
       else if (val === 1) attemptPlaceCat(r, c);
     }
@@ -707,7 +643,7 @@
       const val = state.userGrid[hit.r][hit.c];
       if (isRight) {
         state.dragAction = val === 1 ? "rem_x" : "add_x";
-        if (val !== 3 && !(state.autoX[hit.r][hit.c] && val === 0)) {
+        if (val !== 3) {
           toggleX(hit.r, hit.c, state.dragAction);
         }
       } else {
@@ -736,15 +672,14 @@
         state.dragMoved = true;
         if (state.dragStartCell) {
           const s = state.dragStartCell;
-          const sval = state.userGrid[s.r][s.c];
-          if (sval !== 3 && !(state.autoX[s.r][s.c] && sval === 0)) {
+          if (state.userGrid[s.r][s.c] !== 3) {
             toggleX(s.r, s.c, state.dragAction);
           }
         }
       }
 
       state.dragVisited.add(key);
-      if (state.userGrid[hit.r][hit.c] !== 3 && !(state.autoX[hit.r][hit.c] && state.userGrid[hit.r][hit.c] === 0)) {
+      if (state.userGrid[hit.r][hit.c] !== 3) {
         toggleX(hit.r, hit.c, state.dragAction);
       }
     });
@@ -781,22 +716,13 @@
 
     el.btnUndo.addEventListener("click", undo);
 
-    el.btnAutoX.addEventListener("click", () => {
-      state.autoXEnabled = !state.autoXEnabled;
-      recomputeAutoX();
-      renderBoardState();
-      updateControlsUi();
-      saveSettingsAndStats();
-      showToast(state.autoXEnabled ? "자동 X 켜짐" : "자동 X 꺼짐", 1300);
-    });
-
     el.btnRestart.addEventListener("click", () => {
-      resetBoardState();
+      resetBoardState(true);
       renderBoardState();
       updateHud();
       startTimer();
       closeModal();
-      showToast("처음부터 다시 시작합니다", 1300);
+      showToast("처음부터 다시 놓아보세요 (시간 유지)", 1500);
     });
 
     el.btnNew.addEventListener("click", () => {
@@ -831,7 +757,7 @@
     el.modalRetry.addEventListener("click", () => {
       closeModal();
       stopConfetti();
-      resetBoardState();
+      resetBoardState(false);
       renderBoardState();
       updateHud();
       startTimer();
@@ -858,7 +784,7 @@
         state.mode = "cat";
         updateControlsUi();
       } else if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey) {
-        resetBoardState();
+        resetBoardState(true);
         renderBoardState();
         updateHud();
         startTimer();
